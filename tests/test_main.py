@@ -61,12 +61,17 @@ class BotCoreTests(unittest.TestCase):
                 response = MagicMock()
                 response.raise_for_status.return_value = None
                 api.client.post = AsyncMock(return_value=response)
-                await api.send_message(123, "locate", webapp_name="@se15232903_bot")
+                await api.send_message(
+                    123, "locate", with_location_button=True,
+                    webapp_name="@se15232903_bot",
+                )
                 _, kwargs = api.client.post.call_args
-                keyboard = kwargs["json"]["attachments"][0]["payload"]["buttons"][0][0]
-                self.assertEqual(keyboard["type"], "open_app")
-                self.assertEqual(keyboard["web_app"], "se15232903_bot")
-                self.assertNotIn("url", keyboard)
+                buttons = kwargs["json"]["attachments"][0]["payload"]["buttons"][0]
+                self.assertEqual(len(buttons), 1)
+                self.assertEqual(buttons[0]["type"], "open_app")
+                self.assertEqual(buttons[0]["text"], "📍 Получить геопозицию")
+                self.assertEqual(buttons[0]["web_app"], "se15232903_bot")
+                self.assertNotIn("url", buttons[0])
             finally:
                 await api.close()
 

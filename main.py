@@ -129,7 +129,11 @@ class MaxApi:
     ) -> None:
         payload: dict[str, Any] = {"text": text}
         buttons: list[dict[str, Any]] = []
-        if with_location_button:
+        if with_location_button and webapp_name:
+            # There is no client-type signal in the bot API, so avoid showing
+            # competing native-geo and mini-app actions on the same button row.
+            buttons.append({"type": "open_app", "text": "📍 Получить геопозицию", "web_app": webapp_name.lstrip("@")})
+        elif with_location_button:
             buttons.append({
                 "type": "request_geo_location",
                 "text": "📍 Отправить геопозицию",
@@ -138,11 +142,10 @@ class MaxApi:
         if link_button:
             title, url = link_button
             buttons.append({"type": "link", "text": title, "url": url})
-        # MAX `open_app` is the documented mini-app button that opens inside
-        # the bot chat; a regular link opens an external browser/tab.
-        if webapp_name:
-            buttons.append({"type": "open_app", "text": "📍 Определить местоположение", "web_app": webapp_name.lstrip("@")})
-        elif webapp_url:
+        # If no mini-app name is configured, `webapp_url` is a browser-link fallback.
+        if webapp_name and not with_location_button:
+            buttons.append({"type": "open_app", "text": "📍 Открыть приложение", "web_app": webapp_name.lstrip("@")})
+        elif webapp_url and not with_location_button:
             buttons.append({"type": "link", "text": "📍 Открыть приложение", "url": webapp_url})
         if buttons:
             payload["attachments"] = [{
