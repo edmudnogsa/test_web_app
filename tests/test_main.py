@@ -6,6 +6,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from main import (  # noqa: E402
+    MaxApi,
     Point,
     extract_location,
     format_distance,
@@ -49,6 +50,27 @@ class BotCoreTests(unittest.TestCase):
         url = make_yandex_route_url(54.7, 20.5, Point("Address", 54.8, 20.6))
         self.assertIn("rtt=pd", url)
         self.assertIn("54.700000%2C20.500000", url)
+
+    def test_open_app_button_schema(self):
+        import asyncio
+        from unittest.mock import AsyncMock, MagicMock
+
+        async def run_test():
+            api = MaxApi("test-token")
+            try:
+                response = MagicMock()
+                response.raise_for_status.return_value = None
+                api.client.post = AsyncMock(return_value=response)
+                await api.send_message(123, "locate", webapp_name="@se15232903_bot")
+                _, kwargs = api.client.post.call_args
+                keyboard = kwargs["json"]["attachments"][0]["payload"]["buttons"][0][0]
+                self.assertEqual(keyboard["type"], "open_app")
+                self.assertEqual(keyboard["web_app"], "se15232903_bot")
+                self.assertNotIn("url", keyboard)
+            finally:
+                await api.close()
+
+        asyncio.run(run_test())
 
     def test_route_url_can_be_used_as_keyboard_link(self):
         url = make_yandex_route_url(54.7, 20.5, Point("Address", 54.8, 20.6))

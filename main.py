@@ -125,6 +125,7 @@ class MaxApi:
         with_location_button: bool = False,
         link_button: tuple[str, str] | None = None,
         webapp_url: str | None = None,
+        webapp_name: str | None = None,
     ) -> None:
         payload: dict[str, Any] = {"text": text}
         buttons: list[dict[str, Any]] = []
@@ -137,8 +138,10 @@ class MaxApi:
         if link_button:
             title, url = link_button
             buttons.append({"type": "link", "text": title, "url": url})
-        if webapp_url:
-            buttons.append({"type": "link", "text": "📍 Определить местоположение", "url": webapp_url})
+        if webapp_name:
+            buttons.append({"type": "open_app", "text": "📍 Определить местоположение", "web_app": webapp_name.lstrip("@")})
+        elif webapp_url:
+            buttons.append({"type": "link", "text": "📍 Открыть приложение", "url": webapp_url})
         if buttons:
             payload["attachments"] = [{
                 "type": "inline_keyboard",
@@ -266,6 +269,7 @@ async def run() -> None:
 
     max_api = MaxApi(token)
     webapp_url = os.getenv("WEBAPP_URL", "").strip()
+    webapp_name = os.getenv("MAX_WEBAPP_NAME", "").strip().lstrip("@") or None
     if webapp_url and not webapp_url.startswith("https://"):
         raise RuntimeError("WEBAPP_URL должен начинаться с https://")
     marker: int | None = None
@@ -294,6 +298,7 @@ async def run() -> None:
                         "Привет! Нажмите кнопку геопозиции. Если вы открыли чат в веб-версии MAX, используйте кнопку «Определить местоположение» — откроется мини-приложение.",
                         with_location_button=True,
                         webapp_url=webapp_url or None,
+                        webapp_name=webapp_name,
                     )
                     continue
                 if update_type == "message_callback":
@@ -326,6 +331,7 @@ async def run() -> None:
                         "📍 Отправить геопозицию повторно",
                         with_location_button=True,
                         webapp_url=webapp_url or None,
+                        webapp_name=webapp_name,
                     )
                 elif get_message_text(update) in {"/start", "start", "начать", "адрес", "ближайший адрес"}:
                     await max_api.send_message(
@@ -333,6 +339,7 @@ async def run() -> None:
                         "Нажмите кнопку геопозиции или откройте мини-приложение для определения местоположения.",
                         with_location_button=True,
                         webapp_url=webapp_url or None,
+                        webapp_name=webapp_name,
                     )
             if isinstance(new_marker, int):
                 marker = new_marker

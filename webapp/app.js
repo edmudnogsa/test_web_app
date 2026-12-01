@@ -4,6 +4,8 @@
   const status = document.getElementById("status");
   const button = document.getElementById("locate");
   const maxApp = window.WebApp || null;
+  const startupData = maxApp?.initDataUnsafe || {};
+  const chatContext = startupData.chat || null;
   let lastCoordinates = null;
 
   function setStatus(message) {
@@ -26,7 +28,7 @@
     try {
       const result = await maxApp.shareMaxContent({ text: payload });
       if (result?.status === "shared") {
-        setStatus("Координаты отправлены. Если MAX попросил выбрать чат, выберите чат бота.");
+        setStatus("MAX открыл окно отправки. Подтвердите отправку сообщения в чат бота.");
       } else {
         setStatus("Отправка отменена. Нажмите кнопку, чтобы повторить.");
       }
