@@ -11,6 +11,7 @@ from typing import Any
 from urllib.parse import urlencode
 
 import ssl
+import unicodedata
 
 import httpx
 from dotenv import load_dotenv
@@ -95,6 +96,37 @@ def make_yandex_route_url(origin_lat: float, origin_lon: float, point: Point) ->
     return f"{MAPS_BASE}?{urlencode(params)}"
 
 
+class AddressGeocoder:
+    """Resolve user-entered Kaliningrad addresses using Yandex Maps search."""
+
+    def __init__(self, api_key: str) -> None:
+        self.api_key = api_key
+        self.client = httpx.AsyncClient(
+            base_url="https://geocode-maps.yandex.ru/1.x/",
+            timeout=httpx.Timeout(10.0, connect=5.0),
+            verify=ssl.create_default_context(),
+        )
+
+    async def close(self) -> None:
+        await self.client.aclose()
+
+    async def geocode(self, query: str) -> tuple[float, float] | None:
+        response = await self.client.get("", params={
+            "apikey": self.api_key,
+            "geocode": f"Калининград, {query}",
+            "format": "json",
+            "lang": "ru_RU",
+            "results": 1,
+        })
+        response.raise_for_status()
+        features = response.json().get("response", {}).get("GeoObjectCollection", {}).get("featureMember", [])
+        if not features:
+            return None
+        position = features[0]["GeoObject"]["Point"]["pos"].split()
+        lon, lat = map(float, position)
+        return (lat, lon) if -90 <= lat <= 90 and -180 <= lon <= 180 else None
+
+
 class MaxApi:
     def __init__(self, token: str) -> None:
         self.client = httpx.AsyncClient(
@@ -126,19 +158,18 @@ class MaxApi:
         link_button: tuple[str, str] | None = None,
         webapp_url: str | None = None,
         webapp_name: str | None = None,
+        show_both_location_options: bool = False,
     ) -> None:
         payload: dict[str, Any] = {"text": text}
         buttons: list[dict[str, Any]] = []
-        if with_location_button and webapp_name:
-            # There is no client-type signal in the bot API, so avoid showing
-            # competing native-geo and mini-app actions on the same button row.
-            buttons.append({"type": "open_app", "text": "📍 Получить геопозицию", "web_app": webapp_name.lstrip("@")})
-        elif with_location_button:
+        if with_location_button:
             buttons.append({
                 "type": "request_geo_location",
-                "text": "📍 Отправить геопозицию",
+                "text": "📱 Приложение MAX: отправить геопозицию",
                 "quick": False,
             })
+            if show_both_location_options and webapp_url:
+                buttons.append({"type": "link", "text": "🌐 Веб-версия: выбрать точку на карте", "url": webapp_url})
         if link_button:
             title, url = link_button
             buttons.append({"type": "link", "text": title, "url": url})
@@ -146,7 +177,7 @@ class MaxApi:
         if webapp_name and not with_location_button:
             buttons.append({"type": "open_app", "text": "📍 Открыть приложение", "web_app": webapp_name.lstrip("@")})
         elif webapp_url and not with_location_button:
-            buttons.append({"type": "link", "text": "📍 Открыть приложение", "url": webapp_url})
+            buttons.append({"type": "link", "text": "🌐 Веб-версия: выбрать точку на карте", "url": webapp_url})
         if buttons:
             payload["attachments"] = [{
                 "type": "inline_keyboard",
@@ -245,9 +276,28 @@ def get_user_id(update: dict[str, Any]) -> int | str | None:
     return sender.get("user_id") or sender.get("id")
 
 
-def get_message_text(update: dict[str, Any]) -> str:
+def get_message_text_raw(update: dict[str, Any]) -> str:
     message = update.get("message") or {}
-    return str((message.get("body") or {}).get("text") or "").strip().lower()
+    return str((message.get("body") or {}).get("text") or "").strip()
+
+
+def get_message_text(update: dict[str, Any]) -> str:
+    return get_message_text_raw(update).lower()
+
+
+def normalize_address_text(text: str) -> str:
+    """Normalize punctuation and common Russian apartment suffixes."""
+    text = unicodedata.normalize("NFKC", text).strip()
+    text = re.sub(r"(?i)(?:,?\s*(?:кв(?:артира)?|ап(?:артамент)?|пом(?:ещение)?)\.?\s*#?\s*[\w/-]+)$", "", text)
+    text = re.sub(r"\s+", " ", text)
+    text = re.sub(r"\s*([,.;])\s*", r"\1 ", text)
+    return text.strip(" ,.;")
+
+
+def looks_like_address(text: str) -> bool:
+    normalized = normalize_address_text(text)
+    # Require at least one digit for a house number; avoids geocoding arbitrary chat text.
+    return bool(normalized and re.search(r"\d", normalized) and len(normalized) <= 180)
 
 
 def format_distance(meters: float) -> str:
@@ -264,6 +314,36 @@ def format_duration(seconds: float) -> str:
     return f"{minutes} мин"
 
 
+async def send_nearest_route(
+    max_api: MaxApi,
+    user_id: int | str,
+    origin_lat: float,
+    origin_lon: float,
+    points: list[Point],
+    *,
+    origin_label: str = "вашего местоположения",
+) -> None:
+    point = min(
+        points,
+        key=lambda item: haversine_meters(origin_lat, origin_lon, item.latitude, item.longitude),
+    )
+    distance = haversine_meters(origin_lat, origin_lon, point.latitude, point.longitude)
+    link = make_yandex_route_url(origin_lat, origin_lon, point)
+    text = (
+        f"Ближайший адрес от {origin_label}: {point.address}\n"
+        f"Расстояние по прямой до точки: {format_distance(distance)}.\n\n"
+        "Нажмите кнопку ниже, чтобы открыть пеший маршрут в Яндекс Картах."
+    )
+    await max_api.send_message(user_id, text, link_button=("🚶 Пеший маршрут", link))
+    await max_api.send_message(
+        user_id,
+        "Нужен маршрут из другого места? Выберите способ ниже.",
+        with_location_button=True,
+        webapp_url=os.getenv("WEBAPP_URL", "").strip() or None,
+        show_both_location_options=True,
+    )
+
+
 async def run() -> None:
     token = os.getenv("MAX_BOT_TOKEN", "").strip()
     if not token:
@@ -274,7 +354,8 @@ async def run() -> None:
 
     max_api = MaxApi(token)
     webapp_url = os.getenv("WEBAPP_URL", "").strip()
-    webapp_name = os.getenv("MAX_WEBAPP_NAME", "").strip().lstrip("@") or None
+    yandex_geocoder_key = os.getenv("YANDEX_GEOCODER_API_KEY", "").strip()
+    geocoder = AddressGeocoder(yandex_geocoder_key) if yandex_geocoder_key else None
     if webapp_url and not webapp_url.startswith("https://"):
         raise RuntimeError("WEBAPP_URL должен начинаться с https://")
     marker: int | None = None
@@ -300,10 +381,10 @@ async def run() -> None:
                 if update_type == "bot_started":
                     await max_api.send_message(
                         user_id,
-                        "Привет! Нажмите кнопку геопозиции. Если вы открыли чат в веб-версии MAX, используйте кнопку «Определить местоположение» — откроется мини-приложение.",
+                        "Привет! Выберите способ отправки геопозиции: кнопкой приложения MAX или через карту в веб-версии.",
                         with_location_button=True,
                         webapp_url=webapp_url or None,
-                        webapp_name=webapp_name,
+                        show_both_location_options=True,
                     )
                     continue
                 if update_type == "message_callback":
@@ -311,46 +392,40 @@ async def run() -> None:
                 location = extract_location(update)
                 if location is not None:
                     user_lat, user_lon = location
-                    point = min(
-                        points,
-                        key=lambda item: haversine_meters(user_lat, user_lon, item.latitude, item.longitude),
-                    )
-                    distance = haversine_meters(user_lat, user_lon, point.latitude, point.longitude)
-                    link = make_yandex_route_url(user_lat, user_lon, point)
-                    text = (
-                        f"Ближайший адрес по расстоянию по прямой: {point.address}\n"
-                        f"До точки по прямой: {format_distance(distance)}.\n\n"
-                        "Нажмите кнопку ниже, чтобы открыть пеший маршрут в Яндекс Картах."
-                    )
+                    await send_nearest_route(max_api, user_id, user_lat, user_lon, points)
+                    continue
+                elif geocoder is not None and looks_like_address(get_message_text_raw(update)):
+                    raw_address = get_message_text_raw(update)
+                    query = normalize_address_text(raw_address)
+                    try:
+                        geocoded = await geocoder.geocode(query)
+                    except httpx.HTTPError as exc:
+                        logger.warning("Не удалось найти адрес в Яндексе (%s)", type(exc).__name__)
+                        await max_api.send_message(user_id, "Сервис поиска адресов временно недоступен. Попробуйте отправить геопозицию или повторить позже.")
+                        continue
+                    if geocoded is None:
+                        await max_api.send_message(user_id, "Не удалось найти этот адрес в Калининграде. Напишите улицу и номер дома, например: Ленинский проспект 1. Квартиру указывать не нужно.")
+                        continue
+                    await send_nearest_route(max_api, user_id, geocoded[0], geocoded[1], points, origin_label=f"{query}, Калининград")
+                    continue
+                elif get_message_text(update) in {"/start", "start", "начать", "адрес", "ближайший адрес", "📍 отправить геопозицию повторно"}:
                     await max_api.send_message(
                         user_id,
-                        text,
-                        link_button=("🚶 Пеший маршрут", link),
-                    )
-                    await max_api.send_message(
-                        user_id,
-                        "Нужен маршрут из другого места?",
-                    )
-                    await max_api.send_message(
-                        user_id,
-                        "📍 Отправить геопозицию повторно",
+                        "Выберите способ отправки геопозиции: кнопкой приложения MAX или через карту в веб-версии.",
                         with_location_button=True,
                         webapp_url=webapp_url or None,
-                        webapp_name=webapp_name,
+                        show_both_location_options=True,
                     )
-                elif get_message_text(update) in {"/start", "start", "начать", "адрес", "ближайший адрес"}:
-                    await max_api.send_message(
-                        user_id,
-                        "Нажмите кнопку геопозиции или откройте мини-приложение для определения местоположения.",
-                        with_location_button=True,
-                        webapp_url=webapp_url or None,
-                        webapp_name=webapp_name,
-                    )
+                continue
+
+
             if isinstance(new_marker, int):
                 marker = new_marker
 
     finally:
         await max_api.close()
+        if geocoder is not None:
+            await geocoder.close()
 
 
 if __name__ == "__main__":

@@ -5,11 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#f7f8fa">
   <title>Выбор точки на карте</title>
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
-  <link rel="stylesheet" href="./style.css">
+  <link rel="stylesheet" href="./vendor/leaflet.css?v=1.9.4">
+  <link rel="stylesheet" href="./style.css?v=ios-map-v2">
   <script src="https://st.max.ru/js/max-web-app.js"></script>
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin="" defer></script>
-  <script src="./app.js" defer></script>
+  <script src="./vendor/leaflet.js?v=1.9.4" defer></script>
+  <script src="./app.js?v=ios-map-v2" defer></script>
 </head>
 <body>
   <main class="app-shell">
@@ -32,8 +32,8 @@
         <output id="coordinates">Определяем…</output>
       </div>
       <p class="hint">Передвиньте карту так, чтобы метка оказалась над нужным местом.</p>
-      <button id="send" type="button" disabled>Выбрать эту точку</button>
-      <p id="share-note" class="share-note">После нажатия MAX откроет отправку сообщения — подтвердите отправку в чат бота.</p>
+      <button id="send" type="button" disabled>Поделиться точкой с ботом</button>
+      <p id="share-note" class="share-note">MAX откроет отправку координат — выберите чат с ботом и подтвердите отправку.</p>
       <div class="attribution">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a> contributors</div>
     </footer>
   </main>

@@ -16,6 +16,8 @@ from main import (  # noqa: E402
     load_points,
     make_yandex_route_url,
     parse_coordinate_cell,
+    normalize_address_text,
+    looks_like_address,
 )
 
 
@@ -43,6 +45,12 @@ class BotCoreTests(unittest.TestCase):
         update = {"message": {"body": {"text": "54.719551, 20.501225"}}}
         self.assertEqual(extract_location(update), (54.719551, 20.501225))
 
+    def test_address_normalization_ignores_apartment(self):
+        self.assertEqual(normalize_address_text("Ленинский проспект, 1, кв. 25"), "Ленинский проспект, 1")
+        self.assertEqual(normalize_address_text("ул. Горького 5 квартира 12"), "ул. Горького 5")
+        self.assertTrue(looks_like_address("Ленинский проспект 1"))
+        self.assertFalse(looks_like_address("Привет, как дела"))
+
     def test_bot_started_user_id(self):
         self.assertEqual(get_user_id({"update_type": "bot_started", "user": {"user_id": 42}}), 42)
 
@@ -63,15 +71,17 @@ class BotCoreTests(unittest.TestCase):
                 api.client.post = AsyncMock(return_value=response)
                 await api.send_message(
                     123, "locate", with_location_button=True,
-                    webapp_name="@se15232903_bot",
+                    webapp_url="https://edmudnogsa.github.io/test_web_app/",
+                    webapp_name="@se15232903_bot", show_both_location_options=True,
                 )
                 _, kwargs = api.client.post.call_args
                 buttons = kwargs["json"]["attachments"][0]["payload"]["buttons"][0]
-                self.assertEqual(len(buttons), 1)
-                self.assertEqual(buttons[0]["type"], "open_app")
-                self.assertEqual(buttons[0]["text"], "📍 Получить геопозицию")
-                self.assertEqual(buttons[0]["web_app"], "se15232903_bot")
-                self.assertNotIn("url", buttons[0])
+                self.assertEqual(len(buttons), 2)
+                self.assertEqual(buttons[0]["type"], "request_geo_location")
+                self.assertEqual(buttons[1]["type"], "link")
+                self.assertEqual(buttons[1]["text"], "🌐 Веб-версия: выбрать точку на карте")
+                self.assertEqual(buttons[1]["url"], "https://edmudnogsa.github.io/test_web_app/")
+                self.assertNotIn("web_app", buttons[1])
             finally:
                 await api.close()
 

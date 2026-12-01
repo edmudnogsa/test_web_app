@@ -1,10 +1,13 @@
 (() => {
   "use strict";
 
+  const BUILD_VERSION = "2026-12-01-ios-map-v2";
   const KALININGRAD = [54.7104, 20.4522];
   const DEFAULT_ZOOM = 15;
   const MAX_ZOOM = 19;
   const TILE_URL = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
+
+  document.documentElement.dataset.appVersion = BUILD_VERSION;
 
   const statusEl = document.getElementById("status");
   const coordinatesEl = document.getElementById("coordinates");
@@ -19,32 +22,8 @@
   let locating = false;
   let sharing = false;
 
-  function showManualFallback(payload, message) {
-    shareNote.textContent = message;
-    shareNote.classList.add("fallback-visible");
-    shareNote.setAttribute("role", "alert");
-
-    let copyButton = document.getElementById("copy-coordinates");
-    if (!copyButton) {
-      copyButton = document.createElement("button");
-      copyButton.id = "copy-coordinates";
-      copyButton.type = "button";
-      copyButton.className = "copy-button";
-      copyButton.textContent = "Скопировать координаты";
-      shareNote.insertAdjacentElement("afterend", copyButton);
-      copyButton.addEventListener("click", async () => {
-        const text = copyButton.dataset.coordinates || coordinateText();
-        if (!text) return;
-        try {
-          await navigator.clipboard.writeText(text);
-          copyButton.textContent = "Скопировано";
-        } catch (error) {
-          copyButton.textContent = text;
-        }
-      });
-    }
-    copyButton.hidden = false;
-    copyButton.dataset.coordinates = payload;
+  if (maxApp && typeof maxApp.ready === "function") {
+    try { maxApp.ready(); } catch (error) { console.warn("MAX Bridge ready() failed", error); }
   }
 
   if (maxApp && typeof maxApp.ready === "function") {
@@ -167,8 +146,7 @@
       return;
     }
     if (!maxApp || typeof maxApp.shareMaxContent !== "function") {
-      setStatus("В этом клиенте MAX нет функции отправки из мини-приложения. Скопируйте координаты и отправьте их боту сообщением.", true);
-      showManualFallback(payload, `Координаты: ${payload}`);
+      setStatus("Веб-приложение MAX не отвечает. Закройте и откройте карту из чата с ботом ещё раз.", true);
       return;
     }
     if (sharing) return;
@@ -185,8 +163,7 @@
       }
     } catch (error) {
       console.warn("MAX share failed", error);
-      setStatus("Не удалось открыть отправку. Скопируйте координаты и отправьте их боту сообщением.", true);
-      showManualFallback(payload, `Координаты: ${payload}`);
+      setStatus("Не удалось открыть отправку MAX. Повторите попытку или откройте карту из чата с ботом.", true);
     } finally {
       sharing = false;
       sendButton.disabled = !hasSelection;

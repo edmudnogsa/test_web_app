@@ -112,19 +112,6 @@ button { font: inherit; }
 #send:disabled { opacity: .5; }
 #send:active:not(:disabled) { background: #1057a4; }
 .share-note { margin: 8px 0 0; color: #647180; font-size: 11px; line-height: 1.35; text-align: center; }
-.share-note.fallback-visible { color: #a52f2f; font-weight: 600; }
-.copy-button {
-  width: 100%;
-  min-height: 40px;
-  margin-top: 7px;
-  border: 1px solid #1769c2;
-  border-radius: 10px;
-  background: transparent;
-  color: #1769c2;
-  font-size: 14px;
-  font-weight: 600;
-}
-.copy-button[hidden] { display: none; }
 .attribution { display: none; }
 
 @media (max-height: 600px) {
