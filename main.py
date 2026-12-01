@@ -138,6 +138,8 @@ class MaxApi:
         if link_button:
             title, url = link_button
             buttons.append({"type": "link", "text": title, "url": url})
+        # MAX `open_app` is the documented mini-app button that opens inside
+        # the bot chat; a regular link opens an external browser/tab.
         if webapp_name:
             buttons.append({"type": "open_app", "text": "📍 Определить местоположение", "web_app": webapp_name.lstrip("@")})
         elif webapp_url:
