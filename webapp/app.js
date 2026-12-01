@@ -4,26 +4,20 @@
   const status = document.getElementById("status");
   const button = document.getElementById("locate");
   const maxApp = window.WebApp || window.MaxWebApp || null;
+  const chatInput = new URLSearchParams(window.location.search).get("chat_id");
 
   function setStatus(message) {
     status.textContent = message;
   }
 
-  function openChatAndSend(text) {
+  async function openChatAndSend(text) {
     if (maxApp && typeof maxApp.sendText === "function") {
-      maxApp.sendText(text);
-      setStatus("Координаты переданы боту. Можно вернуться в чат.");
-      return true;
-    }
-
-    // Some MAX clients expose only the documented bridge event API.
-    if (maxApp && typeof maxApp.emit === "function") {
       try {
-        maxApp.emit("web_app_data_send", { data: text });
-        setStatus("Координаты переданы боту. Можно вернуться в чат.");
+        await maxApp.sendText(text);
+        setStatus("Координаты отправлены в чат бота.");
         return true;
       } catch (error) {
-        console.warn("MAX bridge send event failed", error);
+        console.warn("MAX sendText failed", error);
       }
     }
     return false;

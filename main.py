@@ -316,6 +316,8 @@ async def run() -> None:
                         user_id,
                         text,
                         link_button=("🚶 Пеший маршрут", link),
+                        with_location_button=True,
+                        webapp_url=webapp_url or None,
                     )
                 elif get_message_text(update) in {"/start", "start", "начать", "адрес", "ближайший адрес"}:
                     await max_api.send_message(
