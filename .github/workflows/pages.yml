@@ -1,4 +1,5 @@
-name: Deploy MAX location mini app to GitHub Pages
+# Deploy the MAX location mini-app from the webapp directory.
+name: Deploy MAX location app to GitHub Pages
 
 on:
   push:
@@ -26,12 +27,12 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-      - name: Configure Pages
+      - name: Setup Pages
         uses: actions/configure-pages@v5
-      - name: Upload site
+      - name: Upload static app
         uses: actions/upload-pages-artifact@v3
         with:
-          path: webapp
-      - name: Deploy
+          path: ./webapp
+      - name: Deploy to GitHub Pages
         id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
