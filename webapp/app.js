@@ -3,31 +3,46 @@
 
   const status = document.getElementById("status");
   const button = document.getElementById("locate");
-  const maxApp = window.WebApp || window.MaxWebApp || null;
+  const maxApp = window.WebApp || null;
+  let lastCoordinates = null;
+
   function setStatus(message) {
     status.textContent = message;
   }
 
-  async function shareCoordinates(latitude, longitude) {
-    const payload = `${latitude.toFixed(6)}, ${longitude.toFixed(6)}`;
+  function setBusy(isBusy) {
+    button.disabled = isBusy;
+    button.textContent = isBusy ? "Определяем…" : "Определить моё местоположение";
+  }
+
+  async function shareCoordinates() {
+    if (!lastCoordinates) return;
     if (!maxApp || typeof maxApp.shareMaxContent !== "function") {
-      setStatus(`Координаты определены: ${payload}. Эта версия MAX не поддерживает отправку через окно MAX. Вернитесь в чат бота, скопируйте координаты и отправьте сообщением.`);
-      button.disabled = false;
-      button.textContent = "Определить ещё раз";
+      setStatus("Геопозиция определена, но MAX Bridge недоступен. Откройте мини-приложение из чата MAX и попробуйте снова.");
       return;
     }
 
+    const payload = `${lastCoordinates.latitude.toFixed(6)}, ${lastCoordinates.longitude.toFixed(6)}`;
     try {
-      await maxApp.shareMaxContent({ text: payload });
-      setStatus("Открылось окно MAX «Поделиться». Выберите чат с ботом, чтобы отправить координаты.");
-      button.disabled = false;
-      button.textContent = "Определить ещё раз";
+      const result = await maxApp.shareMaxContent({ text: payload });
+      if (result?.status === "shared") {
+        setStatus("Координаты отправлены. Если MAX попросил выбрать чат, выберите чат бота.");
+      } else {
+        setStatus("Отправка отменена. Нажмите кнопку, чтобы повторить.");
+      }
     } catch (error) {
       console.error("MAX shareMaxContent failed", error);
-      setStatus(`Координаты определены: ${payload}, но MAX не открыл отправку. Вернитесь в чат бота или попробуйте ещё раз.`);
-      button.disabled = false;
-      button.textContent = "Определить ещё раз";
+      setStatus("MAX не открыл отправку координат. Убедитесь, что приложение запущено из MAX, и попробуйте ещё раз.");
     }
+    setBusy(false);
+  }
+
+  function onLocationSuccess(position) {
+    lastCoordinates = {
+      latitude: position.coords.latitude,
+      longitude: position.coords.longitude,
+    };
+    void shareCoordinates();
   }
 
   button.addEventListener("click", () => {
@@ -36,12 +51,16 @@
       return;
     }
 
-    button.disabled = true;
-    button.textContent = "Определяем…";
+    if (lastCoordinates) {
+      void shareCoordinates();
+      return;
+    }
+
+    setBusy(true);
     setStatus("Ожидаем разрешение браузера на геолокацию…");
 
     navigator.geolocation.getCurrentPosition(
-      ({ coords }) => { void shareCoordinates(coords.latitude, coords.longitude); },
+      onLocationSuccess,
       (error) => {
         const messages = {
           1: "Доступ к геопозиции запрещён. Разрешите его для MAX в настройках браузера и повторите.",
@@ -49,8 +68,7 @@
           3: "Определение местоположения заняло слишком долго. Попробуйте ещё раз.",
         };
         setStatus(messages[error.code] || "Ошибка геолокации. Попробуйте ещё раз.");
-        button.disabled = false;
-        button.textContent = "Повторить";
+        setBusy(false);
       },
       { enableHighAccuracy: true, timeout: 15000, maximumAge: 30000 },
     );
