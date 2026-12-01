@@ -4,33 +4,30 @@
   const status = document.getElementById("status");
   const button = document.getElementById("locate");
   const maxApp = window.WebApp || window.MaxWebApp || null;
-  const chatInput = new URLSearchParams(window.location.search).get("chat_id");
-
   function setStatus(message) {
     status.textContent = message;
   }
 
-  async function openChatAndSend(text) {
-    if (maxApp && typeof maxApp.sendText === "function") {
-      try {
-        await maxApp.sendText(text);
-        setStatus("Координаты отправлены в чат бота.");
-        return true;
-      } catch (error) {
-        console.warn("MAX sendText failed", error);
-      }
-    }
-    return false;
-  }
-
-  function sendCoordinates(latitude, longitude) {
+  async function shareCoordinates(latitude, longitude) {
     const payload = `${latitude.toFixed(6)}, ${longitude.toFixed(6)}`;
-    if (!openChatAndSend(payload)) {
-      setStatus(`Координаты определены: ${payload}. Не удалось автоматически вернуть их в чат MAX. Откройте чат бота и вставьте координаты.`);
+    if (!maxApp || typeof maxApp.shareMaxContent !== "function") {
+      setStatus(`Координаты определены: ${payload}. Эта версия MAX не поддерживает отправку через окно MAX. Вернитесь в чат бота, скопируйте координаты и отправьте сообщением.`);
+      button.disabled = false;
+      button.textContent = "Определить ещё раз";
       return;
     }
-    button.disabled = false;
-    button.textContent = "Готово";
+
+    try {
+      await maxApp.shareMaxContent({ text: payload });
+      setStatus("Открылось окно MAX «Поделиться». Выберите чат с ботом, чтобы отправить координаты.");
+      button.disabled = false;
+      button.textContent = "Определить ещё раз";
+    } catch (error) {
+      console.error("MAX shareMaxContent failed", error);
+      setStatus(`Координаты определены: ${payload}, но MAX не открыл отправку. Вернитесь в чат бота или попробуйте ещё раз.`);
+      button.disabled = false;
+      button.textContent = "Определить ещё раз";
+    }
   }
 
   button.addEventListener("click", () => {
@@ -44,7 +41,7 @@
     setStatus("Ожидаем разрешение браузера на геолокацию…");
 
     navigator.geolocation.getCurrentPosition(
-      ({ coords }) => sendCoordinates(coords.latitude, coords.longitude),
+      ({ coords }) => { void shareCoordinates(coords.latitude, coords.longitude); },
       (error) => {
         const messages = {
           1: "Доступ к геопозиции запрещён. Разрешите его для MAX в настройках браузера и повторите.",

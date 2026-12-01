@@ -316,6 +316,10 @@ async def run() -> None:
                         user_id,
                         text,
                         link_button=("🚶 Пеший маршрут", link),
+                    )
+                    await max_api.send_message(
+                        user_id,
+                        "Нужен маршрут из другого места? Отправьте геопозицию ещё раз.",
                         with_location_button=True,
                         webapp_url=webapp_url or None,
                     )
