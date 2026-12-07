@@ -1,0 +1,11 @@
+# Copy this file to .env and enter your bot token locally. Do not commit .env.
+MAX_BOT_TOKEN=put_your_max_bot_token_here
+
+# Path to the workbook. Default: data/list_adress.xlsx
+ADDRESSES_FILE=data/list_adress.xlsx
+
+# REQUIRED: OSRM-compatible routing service configured with pedestrian/foot profile.
+# The public OSRM demo endpoint does not provide a foot profile and must not be used here.
+ROUTER_BASE_URL=https://your-foot-routing-service.example
+ROUTER_PROFILE=foot
+LOG_LEVEL=INFO

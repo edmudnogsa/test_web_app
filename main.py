@@ -156,6 +156,7 @@ class MaxApi:
         *,
         with_location_button: bool = False,
         link_button: tuple[str, str] | None = None,
+        link_buttons: list[tuple[str, str]] | None = None,
         webapp_url: str | None = None,
         webapp_name: str | None = None,
         show_both_location_options: bool = False,
@@ -168,16 +169,23 @@ class MaxApi:
                 "text": "📱 Приложение MAX: отправить геопозицию",
                 "quick": False,
             })
-            if show_both_location_options and webapp_url:
+            if show_both_location_options and webapp_url and not webapp_name:
                 buttons.append({"type": "link", "text": "🌐 Веб-версия: выбрать точку на карте", "url": webapp_url})
+            elif show_both_location_options and webapp_name:
+                buttons.append({"type": "open_app", "text": "🌐 Веб-версия: определить на карте", "web_app": webapp_name.lstrip("@")})
         if link_button:
             title, url = link_button
             buttons.append({"type": "link", "text": title, "url": url})
+        if link_buttons:
+            buttons.extend(
+                {"type": "link", "text": title, "url": url}
+                for title, url in link_buttons
+            )
         # If no mini-app name is configured, `webapp_url` is a browser-link fallback.
         if webapp_name and not with_location_button:
             buttons.append({"type": "open_app", "text": "📍 Открыть приложение", "web_app": webapp_name.lstrip("@")})
         elif webapp_url and not with_location_button:
-            buttons.append({"type": "link", "text": "🌐 Веб-версия: выбрать точку на карте", "url": webapp_url})
+            buttons.append({"type": "link", "text": "📍 Открыть приложение", "url": webapp_url})
         if buttons:
             payload["attachments"] = [{
                 "type": "inline_keyboard",
@@ -323,23 +331,38 @@ async def send_nearest_route(
     *,
     origin_label: str = "вашего местоположения",
 ) -> None:
-    point = min(
-        points,
-        key=lambda item: haversine_meters(origin_lat, origin_lon, item.latitude, item.longitude),
+    nearest_points = sorted(
+        (
+            (haversine_meters(origin_lat, origin_lon, point.latitude, point.longitude), point)
+            for point in points
+        ),
+        key=lambda item: item[0],
+    )[:3]
+    if not nearest_points:
+        await max_api.send_message(user_id, "Не удалось найти адреса для построения маршрута.")
+        return
+
+    buttons = []
+    for index, (distance, point) in enumerate(nearest_points, start=1):
+        link = make_yandex_route_url(origin_lat, origin_lon, point)
+        buttons.append((f"{index}. {format_distance(distance)} — {point.address}", link))
+
+    summary = "\n".join(
+        f"{index}. {point.address} — {format_distance(distance)}"
+        for index, (distance, point) in enumerate(nearest_points, start=1)
     )
-    distance = haversine_meters(origin_lat, origin_lon, point.latitude, point.longitude)
-    link = make_yandex_route_url(origin_lat, origin_lon, point)
     text = (
-        f"Ближайший адрес от {origin_label}: {point.address}\n"
-        f"Расстояние по прямой до точки: {format_distance(distance)}.\n\n"
-        "Нажмите кнопку ниже, чтобы открыть пеший маршрут в Яндекс Картах."
+        f"Три ближайших адреса от {origin_label} (по расстоянию по прямой):\n"
+        f"{summary}\n\n"
+        "Нажмите кнопку нужного адреса, чтобы открыть пеший маршрут в Яндекс Картах."
     )
-    await max_api.send_message(user_id, text, link_button=("🚶 Пеший маршрут", link))
+    await max_api.send_message(user_id, text, link_buttons=buttons)
     await max_api.send_message(
         user_id,
-        "Нужен маршрут из другого места? Выберите способ ниже.",
+        "Нужен маршрут из другого места? Выберите способ ниже или отправьте адрес сообщением.",
         with_location_button=True,
         webapp_url=os.getenv("WEBAPP_URL", "").strip() or None,
+        webapp_name=os.getenv("MAX_WEBAPP_NAME", "").strip().lstrip("@") or None,
         show_both_location_options=True,
     )
 
@@ -354,6 +377,7 @@ async def run() -> None:
 
     max_api = MaxApi(token)
     webapp_url = os.getenv("WEBAPP_URL", "").strip()
+    webapp_name = os.getenv("MAX_WEBAPP_NAME", "").strip().lstrip("@") or None
     yandex_geocoder_key = os.getenv("YANDEX_GEOCODER_API_KEY", "").strip()
     geocoder = AddressGeocoder(yandex_geocoder_key) if yandex_geocoder_key else None
     if webapp_url and not webapp_url.startswith("https://"):
@@ -381,9 +405,10 @@ async def run() -> None:
                 if update_type == "bot_started":
                     await max_api.send_message(
                         user_id,
-                        "Привет! Выберите способ отправки геопозиции: кнопкой приложения MAX или через карту в веб-версии.",
+                        "Привет! Выберите способ: отправить геопозицию кнопкой для приложения MAX или открыть мини-приложение для веб-версии. Также можно написать адрес в Калининграде, например: Ленинский проспект 1, кв. 12.",
                         with_location_button=True,
                         webapp_url=webapp_url or None,
+                        webapp_name=webapp_name,
                         show_both_location_options=True,
                     )
                     continue
@@ -411,9 +436,10 @@ async def run() -> None:
                 elif get_message_text(update) in {"/start", "start", "начать", "адрес", "ближайший адрес", "📍 отправить геопозицию повторно"}:
                     await max_api.send_message(
                         user_id,
-                        "Выберите способ отправки геопозиции: кнопкой приложения MAX или через карту в веб-версии.",
+                        "Нажмите одну из кнопок для отправки геопозиции или отправьте адрес в Калининграде текстом (улица и номер дома, квартиру можно указать — она будет проигнорирована).",
                         with_location_button=True,
                         webapp_url=webapp_url or None,
+                        webapp_name=webapp_name,
                         show_both_location_options=True,
                     )
                 continue

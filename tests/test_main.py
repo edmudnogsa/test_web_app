@@ -72,7 +72,7 @@ class BotCoreTests(unittest.TestCase):
                 await api.send_message(
                     123, "locate", with_location_button=True,
                     webapp_url="https://edmudnogsa.github.io/test_web_app/",
-                    webapp_name="@se15232903_bot", show_both_location_options=True,
+                    show_both_location_options=True,
                 )
                 _, kwargs = api.client.post.call_args
                 buttons = kwargs["json"]["attachments"][0]["payload"]["buttons"][0]
@@ -82,6 +82,37 @@ class BotCoreTests(unittest.TestCase):
                 self.assertEqual(buttons[1]["text"], "🌐 Веб-версия: выбрать точку на карте")
                 self.assertEqual(buttons[1]["url"], "https://edmudnogsa.github.io/test_web_app/")
                 self.assertNotIn("web_app", buttons[1])
+            finally:
+                await api.close()
+
+        asyncio.run(run_test())
+
+    def test_three_route_buttons(self):
+        """link_buttons produces one inline-keyboard button per route."""
+        import asyncio
+        from unittest.mock import AsyncMock, MagicMock
+
+        async def run_test():
+            api = MaxApi("test-token")
+            try:
+                resp = MagicMock()
+                resp.raise_for_status.return_value = None
+                api.client.post = AsyncMock(return_value=resp)
+                await api.send_message(
+                    123,
+                    "Три маршрута",
+                    link_buttons=[
+                        ("1. 350 м — Улица 1", "https://yandex.ru/maps/?rtext=1"),
+                        ("2. 600 м — Улица 2", "https://yandex.ru/maps/?rtext=2"),
+                        ("3. 900 м — Улица 3", "https://yandex.ru/maps/?rtext=3"),
+                    ],
+                )
+                _, kw = api.client.post.call_args
+                btns = kw["json"]["attachments"][0]["payload"]["buttons"][0]
+                self.assertEqual(len(btns), 3)
+                for btn in btns:
+                    self.assertEqual(btn["type"], "link")
+                    self.assertIn("rtext", btn["url"])
             finally:
                 await api.close()
 
